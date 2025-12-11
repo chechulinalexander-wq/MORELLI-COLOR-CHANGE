@@ -13,7 +13,7 @@ import concurrent.futures
 # IMGBB_API_KEY = os.getenv('IMGBB_API_KEY')
 # GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')
 
-def run_gemini_flash_analysis(prompt: str, image_path: str, api_token: Optional[str] = None) -> tuple[str, float]:
+def run_gemini_flash_analysis(prompt: str, image_path: str, api_token: Optional[str] = None, base_url: Optional[str] = None) -> tuple[str, float]:
     """
     Запускает google/gemini-2.5-flash для анализа изображения с промптом через Replicate.
     Возвращает (описание, стоимость)
@@ -26,7 +26,7 @@ def run_gemini_flash_analysis(prompt: str, image_path: str, api_token: Optional[
     os.environ['REPLICATE_API_TOKEN'] = api_token
 
     # Подготавливаем изображение
-    image_url = _prepare_image_input(image_path)
+    image_url = _prepare_image_input(image_path, base_url)
 
     inputs = {
         'prompt': prompt,
@@ -67,7 +67,7 @@ def run_gemini_flash_analysis(prompt: str, image_path: str, api_token: Optional[
         raise RuntimeError(f"Ошибка при вызове Gemini 2.5 Flash API: {str(e)}")
 
 
-def run_gemini_parallel_analysis(prompt_step2: str, target_object_path: str, prompt_step3: str, ref_texture_path: str, api_token: Optional[str] = None) -> tuple[str, str, float]:
+def run_gemini_parallel_analysis(prompt_step2: str, target_object_path: str, prompt_step3: str, ref_texture_path: str, api_token: Optional[str] = None, base_url: Optional[str] = None) -> tuple[str, str, float]:
     """
     Запускает google/gemini-2.5-flash для анализа целевого объекта и текстуры параллельно.
     Возвращает (описание_объекта, описание_текстуры, общая_стоимость)
@@ -76,8 +76,8 @@ def run_gemini_parallel_analysis(prompt_step2: str, target_object_path: str, pro
         api_token = os.getenv('REPLICATE_API_TOKEN')
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        future_object = executor.submit(run_gemini_flash_analysis, prompt_step2, target_object_path, api_token)
-        future_texture = executor.submit(run_gemini_flash_analysis, prompt_step3, ref_texture_path, api_token)
+        future_object = executor.submit(run_gemini_flash_analysis, prompt_step2, target_object_path, api_token, base_url)
+        future_texture = executor.submit(run_gemini_flash_analysis, prompt_step3, ref_texture_path, api_token, base_url)
 
         object_desc, object_cost = future_object.result()
         texture_desc, texture_cost = future_texture.result()
@@ -319,7 +319,7 @@ def _image_to_base64(image_path: str) -> str:
             return base64.standard_b64encode(f.read()).decode('utf-8')
 
 
-def run_nano_banana(prompt: str, image_paths: Optional[list[str]] = None, ref_texture_path: Optional[str] = None, target_object_path: Optional[str] = None, output_width: Optional[int] = None, output_height: Optional[int] = None, aspect_ratio: Optional[str] = None, api_token: Optional[str] = None) -> tuple[str, float]:
+def run_nano_banana(prompt: str, image_paths: Optional[list[str]] = None, ref_texture_path: Optional[str] = None, target_object_path: Optional[str] = None, output_width: Optional[int] = None, output_height: Optional[int] = None, aspect_ratio: Optional[str] = None, api_token: Optional[str] = None, base_url: Optional[str] = None) -> tuple[str, float]:
     """
     Запускает google/nano-banana для генерации изображения.
     Возвращает (URL результата, стоимость)
@@ -344,8 +344,8 @@ def run_nano_banana(prompt: str, image_paths: Optional[list[str]] = None, ref_te
     # Порядок важен: [целевой объект, эталонная текстура]
     if ref_texture_path and target_object_path:
         image_urls = [
-            _prepare_image_input(target_object_path),
-            _prepare_image_input(ref_texture_path)
+            _prepare_image_input(target_object_path, base_url),
+            _prepare_image_input(ref_texture_path, base_url)
         ]
         inputs['image_input'] = image_urls
         inputs['aspect_ratio'] = aspect_ratio if aspect_ratio else 'match_input_image'
@@ -354,7 +354,7 @@ def run_nano_banana(prompt: str, image_paths: Optional[list[str]] = None, ref_te
     elif image_paths:
         image_inputs = []
         for img_path in image_paths:
-            image_inputs.append(_prepare_image_input(img_path))
+            image_inputs.append(_prepare_image_input(img_path, base_url))
         inputs['image_input'] = image_inputs
         inputs['aspect_ratio'] = aspect_ratio if aspect_ratio else 'match_input_image'
         print(f"[nano-banana] Step 3 mode: generating texture mockup (aspect_ratio: {inputs['aspect_ratio']})")
@@ -438,10 +438,36 @@ def run_nano_banana(prompt: str, image_paths: Optional[list[str]] = None, ref_te
         raise RuntimeError(f"Ошибка при вызове nano-banana API: {str(e)}")
 
 
+def _get_image_url(image_path: str, base_url: Optional[str] = None) -> str:
+    """
+    Преобразует локальный путь в доступный URL для Replicate API.
+    Если base_url не передан, использует локальный сервер.
+    """
+    # Если уже URL, возвращаем как есть
+    if image_path.startswith('http'):
+        return image_path
+
+    # Если локальный путь, преобразуем в URL
+    # Предполагаем, что файл находится в static/ директории
+    if 'static' in image_path:
+        relative_path = image_path.split('static')[-1]
+        # Убираем первый слэш если есть
+        relative_path = relative_path.lstrip(os.sep).replace(os.sep, '/')
+
+        if not base_url:
+            # Используем localhost для локального тестирования
+            base_url = 'http://localhost:5000'
+
+        url = f"{base_url}/static/{relative_path}"
+        print(f"[get-image-url] Преобразовал {image_path} -> {url}")
+        return url
+
+    raise ValueError(f"Неподдерживаемый формат пути: {image_path}")
+
+
 def _save_image_locally(image_path: str) -> str:
     """
-    Сохраняет локальное изображение на сервер и возвращает относительный URL для Replicate API.
-    Для локальных изображений просто возвращает путь, для URL загружает и сохраняет.
+    Сохраняет локальное изображение на сервер и возвращает URL для Replicate API.
     """
     if image_path.startswith('http'):
         # Если это URL, загружаем и сохраняем локально
@@ -470,7 +496,8 @@ def _save_image_locally(image_path: str) -> str:
                 img_rgb.save(save_path, 'PNG')
 
             print(f"[save-locally] Загружено и сохранено: {save_path}")
-            return save_path
+            # Возвращаем URL вместо пути
+            return _get_image_url(save_path)
         except Exception as e:
             print(f"[save-locally] Ошибка при загрузке URL: {str(e)}")
             raise
@@ -478,15 +505,24 @@ def _save_image_locally(image_path: str) -> str:
     if not os.path.exists(image_path):
         raise ValueError(f"Файл не найден: {image_path}")
 
-    return image_path
+    # Возвращаем URL вместо локального пути
+    return _get_image_url(image_path)
 
 
-def _prepare_image_input(image_path: str) -> str:
+def _prepare_image_input(image_path: str, base_url: Optional[str] = None) -> str:
     """
     Подготавливает изображение для отправки на Replicate API.
-    Сохраняет локально на сервер вместо загрузки на внешний сервис.
+    Преобразует локальные пути в доступные URL.
     """
-    return _save_image_locally(image_path)
+    if image_path.startswith('http'):
+        return image_path
+
+    saved_path = _save_image_locally(image_path)
+    # Если base_url передан, обновляем URL с правильным базовым адресом
+    if base_url and 'localhost' in saved_path:
+        saved_path = saved_path.replace('http://localhost:5000', base_url)
+
+    return saved_path
 
 
 def download_image(url: str, save_path: str) -> bool:

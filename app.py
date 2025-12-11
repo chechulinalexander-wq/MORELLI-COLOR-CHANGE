@@ -27,6 +27,15 @@ def get_generation_upload_dir(generation_id):
     return os.path.join(app.config['UPLOAD_FOLDER'], generation_id)
 
 
+def get_request_base_url():
+    """
+    Получить базовый URL текущего запроса для использования в API.
+    На сервере это будет http://155.212.216.60, для localhost будет http://localhost:5000
+    """
+    # Используем request.host_url которая уже содержит http:// и хост
+    return request.host_url.rstrip('/')
+
+
 @app.before_request
 def create_tables():
     db.create_all()
@@ -183,8 +192,9 @@ def _handle_step2_3_combined(generation, request):
 
         # Запускаем Gemini 2.5 Flash для анализа обоих изображений параллельно
         print("[step2_3] Запускаю параллельный анализ объекта и текстуры через Gemini 2.5 Flash...")
+        base_url = get_request_base_url()
         object_description, texture_description, gemini_cost = run_gemini_parallel_analysis(
-            prompt_step2, target_object_path, prompt_step3, ref_texture_path, api_token
+            prompt_step2, target_object_path, prompt_step3, ref_texture_path, api_token, base_url
         )
         print(f"[step2_3] Анализ завершён")
         print(f"[step2_3] Описание объекта: {object_description[:100]}...")
@@ -193,7 +203,7 @@ def _handle_step2_3_combined(generation, request):
         # Запускаем nano-banana для генерации макета текстуры (формат 1:1)
         print("[step2_3] Генерирую макет текстуры через nano-banana (1:1)...")
         texture_prompt = f"Сгенерируй высокодетальный мокап текстуры на основе этого описания: {texture_description} и прикрепленной картинки. Мне нужен только мокап самой текстуры! Нив коем случае не рисуй сам объект (например ручку или замок)!"
-        mockup_url, banana_cost = run_nano_banana(texture_prompt, [ref_texture_path], aspect_ratio='1:1')
+        mockup_url, banana_cost = run_nano_banana(texture_prompt, [ref_texture_path], aspect_ratio='1:1', base_url=base_url)
         duration = time.time() - start_time
 
         # Загружаем результат
@@ -334,10 +344,12 @@ def _handle_step4(generation, request):
 
         # Запускаем nano-banana для замены текстуры
         # Передаём целевой объект (image 1) и макет текстуры (image 2) в правильном порядке
+        base_url = get_request_base_url()
         result_url, banana_cost = run_nano_banana(
             step4_prompt,
             ref_texture_path=texture_mockup_path,
-            target_object_path=target_object_path
+            target_object_path=target_object_path,
+            base_url=base_url
         )
         duration = time.time() - start_time
 
