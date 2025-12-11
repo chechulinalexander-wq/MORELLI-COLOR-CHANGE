@@ -87,6 +87,10 @@ def generation_new():
         ref_texture.save(ref_texture_path)
         target_object.save(target_object_path)
 
+        # Даем права на чтение для nginx (www-data)
+        os.chmod(ref_texture_path, 0o644)
+        os.chmod(target_object_path, 0o644)
+
         # Сохраняем в БД относительные пути
         image1 = Image(
             id=str(uuid.uuid4()),
@@ -214,6 +218,7 @@ def _handle_step2_3_combined(generation, request):
         print(f"[step2_3] URL макета: {mockup_url}")
 
         if download_image(mockup_url, texture_mockup_path):
+            os.chmod(texture_mockup_path, 0o644)
             print(f"[step2_3] Макет текстуры успешно сохранён")
 
             # Удаляем старые данные если они есть
@@ -358,6 +363,7 @@ def _handle_step4(generation, request):
         final_result_path = os.path.join(upload_dir, 'final_result.png')
 
         if download_image(result_url, final_result_path):
+            os.chmod(final_result_path, 0o644)
             print(f"[step4] Final result saved: {final_result_path}")
 
             # Сохраняем в БД относительный путь
