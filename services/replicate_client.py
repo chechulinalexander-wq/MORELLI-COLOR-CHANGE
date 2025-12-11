@@ -438,69 +438,55 @@ def run_nano_banana(prompt: str, image_paths: Optional[list[str]] = None, ref_te
         raise RuntimeError(f"Ошибка при вызове nano-banana API: {str(e)}")
 
 
-def _upload_to_imgbb(image_path: str) -> str:
+def _save_image_locally(image_path: str) -> str:
     """
-    Загружает изображение на imgbb.co и возвращает URL.
+    Сохраняет локальное изображение на сервер и возвращает относительный URL для Replicate API.
+    Для локальных изображений просто возвращает путь, для URL загружает и сохраняет.
     """
     if image_path.startswith('http'):
-        return image_path
+        # Если это URL, загружаем и сохраняем локально
+        try:
+            from PIL import Image as PILImage
+            from io import BytesIO
+
+            response = requests.get(image_path, timeout=30)
+            response.raise_for_status()
+
+            # Создаём директорию для временных файлов
+            temp_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'static', 'temp')
+            os.makedirs(temp_dir, exist_ok=True)
+
+            # Генерируем имя файла
+            import uuid
+            filename = f"image_{uuid.uuid4().hex[:8]}.png"
+            save_path = os.path.join(temp_dir, filename)
+
+            # Загружаем и конвертируем
+            img = PILImage.open(BytesIO(response.content))
+            if img.mode in ('RGBA', 'LA', 'P'):
+                img.save(save_path, 'PNG')
+            else:
+                img_rgb = img.convert('RGB')
+                img_rgb.save(save_path, 'PNG')
+
+            print(f"[save-locally] Загружено и сохранено: {save_path}")
+            return save_path
+        except Exception as e:
+            print(f"[save-locally] Ошибка при загрузке URL: {str(e)}")
+            raise
 
     if not os.path.exists(image_path):
         raise ValueError(f"Файл не найден: {image_path}")
 
-    imgbb_api_key = os.getenv('IMGBB_API_KEY')
-    if not imgbb_api_key:
-        raise ValueError("IMGBB_API_KEY не установлен в переменной окружения")
-
-    # Retry strategy for SSL and connection issues
-    session = requests.Session()
-    retry_strategy = Retry(
-        total=3,
-        status_forcelist=[429, 500, 502, 503, 504],
-        allowed_methods=["POST"],
-        backoff_factor=1
-    )
-    adapter = HTTPAdapter(max_retries=retry_strategy)
-    session.mount("https://", adapter)
-
-    max_retries = 3
-    for attempt in range(max_retries):
-        try:
-            with open(image_path, 'rb') as f:
-                files = {'image': f}
-                response = session.post(
-                    'https://api.imgbb.com/1/upload',
-                    params={'key': imgbb_api_key},
-                    files=files,
-                    timeout=30
-                )
-
-            print(f"[imgbb] Status: {response.status_code}, Response: {response.text[:200]}")
-
-            if response.status_code == 200:
-                result = response.json()
-                print(f"[imgbb] Result success: {result.get('success')}")
-                if result.get('success'):
-                    url = result['data']['url']
-                    print(f"[imgbb] Returned URL: {url}")
-                    return url
-
-            raise RuntimeError(f"Ошибка при загрузке на imgbb: {response.text}")
-
-        except (requests.exceptions.SSLError, requests.exceptions.ConnectionError) as e:
-            print(f"[imgbb] Attempt {attempt + 1}/{max_retries} failed: {str(e)}")
-            if attempt < max_retries - 1:
-                time.sleep(2 ** attempt)  # Exponential backoff
-            else:
-                raise RuntimeError(f"Ошибка SSL при загрузке на imgbb после {max_retries} попыток: {str(e)}")
+    return image_path
 
 
 def _prepare_image_input(image_path: str) -> str:
     """
     Подготавливает изображение для отправки на Replicate API.
-    Загружает локальные файлы на imgbb.co и возвращает URL.
+    Сохраняет локально на сервер вместо загрузки на внешний сервис.
     """
-    return _upload_to_imgbb(image_path)
+    return _save_image_locally(image_path)
 
 
 def download_image(url: str, save_path: str) -> bool:
