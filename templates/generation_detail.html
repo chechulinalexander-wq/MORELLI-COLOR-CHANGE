@@ -1,0 +1,330 @@
+{% extends "base.html" %}
+
+{% block title %}{{ generation.name }} - Morelli Color Change{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2>{{ generation.name }}</h2>
+        <div style="display: flex; gap: 10px;">
+            <a href="{{ url_for('index') }}" class="btn btn-secondary btn-small">← Назад</a>
+            <form method="POST" action="{{ url_for('delete_generation', gen_id=generation.id) }}" style="display: inline;" onsubmit="return confirm('Удалить генерацию? Это действие необратимо.');">
+                <button type="submit" class="btn btn-small" style="background: #dc3545;">🗑️ Удалить</button>
+            </form>
+        </div>
+    </div>
+
+    <p style="color: #999; margin-bottom: 30px;">
+        Создано: {{ generation.created_at.strftime('%d.%m.%Y %H:%M') }}
+    </p>
+
+    <!-- Индикатор этапов -->
+    <div class="step-indicator">
+        <div class="step {% if current_step >= 1 %}active{% endif %} {% if current_step > 1 %}completed{% endif %}">
+            <div class="step-line"></div>
+            <div class="step-number">1</div>
+            <div class="step-title">Загрузка</div>
+        </div>
+        <div class="step {% if current_step >= 2 %}active{% endif %} {% if current_step > 2 %}completed{% endif %}">
+            <div class="step-line"></div>
+            <div class="step-number">2</div>
+            <div class="step-title">Объект</div>
+        </div>
+        <div class="step {% if current_step >= 3 %}active{% endif %} {% if current_step > 3 %}completed{% endif %}">
+            <div class="step-line"></div>
+            <div class="step-number">3</div>
+            <div class="step-title">Текстура</div>
+        </div>
+        <div class="step {% if current_step >= 4 %}active{% endif %} {% if current_step > 4 %}completed{% endif %}">
+            <div class="step-line"></div>
+            <div class="step-number">4</div>
+            <div class="step-title">Замена</div>
+        </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Этап 1: Загруженные изображения -->
+    <h3>📸 Этап 1: Исходные изображения</h3>
+    <p style="color: #666; margin-bottom: 20px;">Здесь отображаются загруженные изображения</p>
+
+    <div class="image-gallery">
+        {% if images.ref_texture %}
+            <div class="image-item">
+                <img src="{{ url_for('static', filename=images.ref_texture.file_path) }}" alt="Reference Texture">
+                <div class="image-item-label">Эталонная текстура</div>
+            </div>
+        {% endif %}
+
+        {% if images.target_object %}
+            <div class="image-item">
+                <img src="{{ url_for('static', filename=images.target_object.file_path) }}" alt="Target Object">
+                <div class="image-item-label">Целевой объект</div>
+            </div>
+        {% endif %}
+    </div>
+
+    {% if current_step >= 2 %}
+        <div class="divider"></div>
+
+        <!-- Этапы 2 и 3: Параллельный анализ объекта и текстуры -->
+        <h3>🔍 Этапы 2-3: Анализ объекта и текстуры (параллельно)</h3>
+        <p style="color: #666; margin-bottom: 20px;">
+            Одновременный анализ целевого объекта и эталонной текстуры через OpenAI
+        </p>
+
+        {% if step_executions.get(2) and step_executions.get(3) %}
+            <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                <form method="POST" id="step2_3-edit-form">
+                    <input type="hidden" name="action" value="step2_3">
+
+                    <div class="form-group">
+                        <label for="prompt_step2_edit">Промпт для анализа объекта:</label>
+                        <textarea id="prompt_step2_edit" name="prompt_step2" style="margin-bottom: 15px;">{{ step_executions[2].input_prompt }}</textarea>
+                    </div>
+
+                    <p><strong>Описание объекта:</strong></p>
+                    <p style="background: white; padding: 10px; border-radius: 4px; margin-bottom: 20px;">{{ step_executions[2].output_text }}</p>
+
+                    <div class="form-group">
+                        <label for="prompt_step3_edit">Промпт для анализа текстуры:</label>
+                        <textarea id="prompt_step3_edit" name="prompt_step3" style="margin-bottom: 15px;">{{ step_executions[3].input_prompt }}</textarea>
+                    </div>
+
+                    <p><strong>Описание текстуры:</strong></p>
+                    <p style="background: white; padding: 10px; border-radius: 4px; margin-bottom: 20px;">{{ step_executions[3].output_text }}</p>
+
+                    <div style="color: #999; font-size: 0.9em;">
+                        {% if step_executions[2].execution_duration %}
+                            <p>⏱️ Длительность: {{ "%.1f" % (step_executions[2].execution_duration + step_executions[3].execution_duration) }} сек</p>
+                        {% endif %}
+                        {% if step_executions[2].cost %}
+                            <p>💰 Общая стоимость: ${{ "%.4f" % (step_executions[2].cost + step_executions[3].cost) }}</p>
+                        {% endif %}
+                    </div>
+
+                    <div style="display: flex; gap: 10px; margin-top: 10px;">
+                        <button type="submit" class="btn btn-small" style="background: #6c757d;">🔄 Перегенерировать анализ</button>
+                    </div>
+                </form>
+            </div>
+
+            {% if images.texture_mockup %}
+                <p style="font-weight: 600; margin-bottom: 10px;">Макет текстуры:</p>
+                <div class="image-gallery">
+                    <div class="image-item">
+                        <img src="{{ url_for('static', filename=images.texture_mockup.file_path) }}" alt="Texture Mockup">
+                        <div class="image-item-label">Макет текстуры</div>
+                    </div>
+                </div>
+
+                <div style="text-align: center; padding: 20px; background: #d4edda; border-radius: 8px; margin-top: 20px;">
+                    <p style="color: #155724; font-weight: 600;">✓ Анализ и генерация завершены!</p>
+                </div>
+            {% endif %}
+        {% else %}
+            <form method="POST" id="step2_3-form">
+                <input type="hidden" name="action" value="step2_3">
+
+                <div class="form-group">
+                    <label for="prompt_step2">Промпт для анализа объекта</label>
+                    <p style="color: #999; font-size: 0.9em; margin-bottom: 10px;">
+                        Пример: "Сделай детальное описание того что ты видишь: как это выглядит, какие есть особенности внешнего вида. Обязательно опиши все болтики, винтики, выступающие части!"
+                    </p>
+                    <textarea id="prompt_step2" name="prompt_step2" required>Сделай детальное описание того что ты видишь: как это выглядит, какие есть особенности внешнего вида. Обязательно опиши все болтики, винтики, выступающие части!</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="prompt_step3">Промпт для анализа текстуры</label>
+                    <p style="color: #999; font-size: 0.9em; margin-bottom: 10px;">
+                        Пример: "Создать текстовое описание текстуры (что это, и как выглядит). Только текстура, без описания самого объекта!"
+                    </p>
+                    <textarea id="prompt_step3" name="prompt_step3" required>Создать текстовое описание текстуры (что это, и как выглядит). Только текстура, без описания самого объекта!</textarea>
+                </div>
+
+                <button type="submit" class="btn">Анализировать объект и текстуру (параллельно)</button>
+            </form>
+
+            <div id="step2_3-loading" class="loading">
+                <div class="spinner"></div>
+                <p>Одновременно анализируем объект, текстуру и генерируем макет...</p>
+                <div id="step3-preview" style="margin-top: 20px; display: none;">
+                    <p style="font-weight: 600; margin-bottom: 10px;">📸 Предпросмотр макета текстуры:</p>
+                    <div class="image-gallery">
+                        <div class="image-item">
+                            <img id="step3-preview-img" src="" alt="Texture Mockup Preview" style="max-width: 100%; border-radius: 8px;">
+                            <div class="image-item-label">Макет текстуры (предпросмотр)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    {% endif %}
+
+    {% if current_step >= 4 %}
+        <div class="divider"></div>
+
+        <!-- Этап 4: Замена текстуры на целевом изображении -->
+        <h3>🎨 Этап 4: Замена текстуры</h3>
+        <p style="color: #666; margin-bottom: 20px;">
+            Применяем текстуру к целевому объекту
+        </p>
+
+        {% if step_executions.get(4) %}
+            <div style="background: #f5f5f5; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+                <p><strong>Промпт:</strong></p>
+                <p style="margin-bottom: 15px;">{{ step_executions[4].input_prompt }}</p>
+
+                <div style="color: #999; font-size: 0.9em;">
+                    {% if step_executions[4].execution_duration %}
+                        <p>⏱️ Длительность: {{ "%.1f" % step_executions[4].execution_duration }} сек</p>
+                    {% endif %}
+                    {% if step_executions[4].cost %}
+                        <p>💰 Стоимость: ${{ "%.4f" % step_executions[4].cost }}</p>
+                    {% endif %}
+                </div>
+
+                {% if images.final_result %}
+                    <p style="font-weight: 600; margin-bottom: 10px; margin-top: 15px;">Финальный результат:</p>
+                    <div class="image-gallery">
+                        <div class="image-item">
+                            <img src="{{ url_for('static', filename=images.final_result.file_path) }}" alt="Final Result">
+                            <div class="image-item-label">Финальный результат</div>
+                        </div>
+                    </div>
+
+                    <div style="text-align: center; padding: 20px; background: #d4edda; border-radius: 8px; margin-top: 20px;">
+                        <p style="color: #155724; font-weight: 600;">✓ Генерация полностью завершена!</p>
+                    </div>
+                {% else %}
+                    <div id="step4-loading" class="loading active">
+                        <div class="spinner"></div>
+                        <p>Применяем текстуру...</p>
+                    </div>
+                {% endif %}
+
+                <form method="POST" style="margin-top: 10px;" onsubmit="return confirm('Перегенерировать этот шаг?');">
+                    <input type="hidden" name="action" value="step4">
+                    <input type="hidden" name="prompt_step4" value="{{ step_executions[4].input_prompt }}">
+                    <button type="submit" class="btn btn-small" style="background: #6c757d;">🔄 Перегенерировать</button>
+                </form>
+            </div>
+        {% else %}
+            <form method="POST" id="step4-form">
+                <input type="hidden" name="action" value="step4">
+
+                <div class="form-group">
+                    <label for="prompt_step4">Промпт для замены текстуры</label>
+                    <p style="color: #999; font-size: 0.9em; margin-bottom: 10px;">
+                        Отредактируйте промпт перед генерацией финального результата
+                    </p>
+                    <textarea id="prompt_step4" name="prompt_step4" placeholder="Промпт для замены текстуры..." required>{{ step_executions[3].step4_prompt if step_executions.get(3) else '' }}</textarea>
+                </div>
+
+                <button type="submit" class="btn">Применить текстуру</button>
+            </form>
+
+            <div id="step4-loading" class="loading">
+                <div class="spinner"></div>
+                <p>Применяем текстуру...</p>
+                <div id="step4-preview" style="margin-top: 20px; display: none;">
+                    <p style="font-weight: 600; margin-bottom: 10px;">📸 Предпросмотр финального результата:</p>
+                    <div class="image-gallery">
+                        <div class="image-item">
+                            <img id="step4-preview-img" src="" alt="Final Result Preview" style="max-width: 100%; border-radius: 8px;">
+                            <div class="image-item-label">Финальный результат (предпросмотр)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    {% endif %}
+</div>
+
+<script>
+    const forms = ['step2_3-form', 'step4-form'];
+    const generationId = '{{ generation.id }}';
+    let step3PollInterval = null;
+    let step4PollInterval = null;
+
+    forms.forEach(formId => {
+        const form = document.getElementById(formId);
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const loadingId = formId.replace('-form', '-loading');
+                const loading = document.getElementById(loadingId);
+                if (loading) loading.classList.add('active');
+
+                // Если это step2_3, запускаем опрос статуса
+                if (formId === 'step2_3-form') {
+                    if (step3PollInterval) clearInterval(step3PollInterval);
+                    step3PollInterval = setInterval(pollStep3Status, 2000);
+                }
+
+                // Если это step4, запускаем опрос статуса
+                if (formId === 'step4-form') {
+                    if (step4PollInterval) clearInterval(step4PollInterval);
+                    step4PollInterval = setInterval(pollStep4Status, 2000);
+                }
+
+                form.submit();
+            });
+        }
+    });
+
+    // Функция для опроса статуса step3 (макета текстуры)
+    function pollStep3Status() {
+        fetch(`/generation/${generationId}/status/step3`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.texture_mockup_url) {
+                    const preview = document.getElementById('step3-preview');
+                    const previewImg = document.getElementById('step3-preview-img');
+                    if (preview && previewImg) {
+                        previewImg.src = data.texture_mockup_url;
+                        preview.style.display = 'block';
+                    }
+                    // Очищаем интервал когда картинка загружена
+                    if (step3PollInterval && data.texture_mockup_url) {
+                        clearInterval(step3PollInterval);
+                        step3PollInterval = null;
+                    }
+                }
+            })
+            .catch(err => console.log('Step3 status check error:', err));
+    }
+
+    // Функция для опроса статуса step4
+    function pollStep4Status() {
+        fetch(`/generation/${generationId}/status/step4`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.final_result_url) {
+                    const preview = document.getElementById('step4-preview');
+                    const previewImg = document.getElementById('step4-preview-img');
+                    if (preview && previewImg) {
+                        previewImg.src = data.final_result_url;
+                        preview.style.display = 'block';
+                    }
+                    // Очищаем интервал когда картинка загружена
+                    if (step4PollInterval && data.final_result_url) {
+                        clearInterval(step4PollInterval);
+                        step4PollInterval = null;
+                    }
+                }
+            })
+            .catch(err => console.log('Step4 status check error:', err));
+    }
+
+    // Очистка интервалов если пользователь уходит со страницы
+    window.addEventListener('beforeunload', function() {
+        if (step3PollInterval) {
+            clearInterval(step3PollInterval);
+        }
+        if (step4PollInterval) {
+            clearInterval(step4PollInterval);
+        }
+    });
+</script>
+{% endblock %}

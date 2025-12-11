@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}Главная - Morelli Color Change{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px;">
+        <h2>Мои генерации</h2>
+        <a href="{{ url_for('generation_new') }}" class="btn">+ Новая генерация</a>
+    </div>
+
+    {% if generations %}
+        <div class="generation-grid">
+            {% for gen in generations %}
+                <div class="generation-card">
+                    <h3>{{ gen.name }}</h3>
+                    <p>
+                        <small>Создано: {{ gen.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+                    </p>
+
+                    {% set images_count = gen.images|length %}
+                    {% set step_exec_count = gen.step_executions|length %}
+
+                    <p>
+                        📷 Изображений: {{ images_count }}<br>
+                        ✨ Шагов завершено: {{ step_exec_count }}/3
+                    </p>
+
+                    {% if gen.images|selectattr('type', 'equalto', 'final_result')|list %}
+                        <span class="status-badge completed">✓ Завершено</span>
+                    {% elif step_exec_count > 0 %}
+                        <span class="status-badge">В процессе</span>
+                    {% else %}
+                        <span class="status-badge">Новая</span>
+                    {% endif %}
+
+                    <div style="display: flex; gap: 10px; margin-top: 15px;">
+                        <a href="{{ url_for('generation_detail', gen_id=gen.id) }}" class="btn" style="flex: 1; text-align: center; display: block;">
+                            Открыть →
+                        </a>
+                        <form method="POST" action="{{ url_for('delete_generation', gen_id=gen.id) }}" style="display: inline;" onsubmit="event.stopPropagation(); return confirm('Удалить генерацию?');">
+                            <button type="submit" class="btn btn-small" style="background: #dc3545;">🗑️</button>
+                        </form>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <p style="text-align: center; color: #999; padding: 40px 0;">
+            Нет генераций. <a href="{{ url_for('generation_new') }}" style="color: #667eea; text-decoration: none; font-weight: 600;">Создайте первую</a>
+        </p>
+    {% endif %}
+</div>
+{% endblock %}

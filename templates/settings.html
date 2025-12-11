@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+
+{% block title %}Настройки - Morelli Color Change{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2>⚙️ Настройки</h2>
+        <a href="{{ url_for('index') }}" class="btn btn-secondary btn-small">← Назад</a>
+    </div>
+
+    <div id="message" style="display: none; margin-bottom: 20px;"></div>
+
+    <h3>🔐 Replicate API Token</h3>
+    <p style="color: #666; margin-bottom: 20px;">
+        Укажите ваш API токен для работы с моделью google/nano-banana-pro
+    </p>
+
+    {% if has_token %}
+        <div style="background: #d4edda; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #c3e6cb;">
+            <p style="color: #155724; margin: 0;">✓ Токен установлен</p>
+        </div>
+    {% else %}
+        <div style="background: #f8d7da; padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 1px solid #f5c6cb;">
+            <p style="color: #721c24; margin: 0;">⚠ Токен не установлен</p>
+        </div>
+    {% endif %}
+
+    <form id="settings-form" method="POST">
+        <input type="hidden" name="action" value="save_replicate_key">
+
+        <div class="form-group">
+            <label for="replicate_token">API Token</label>
+            <input
+                type="password"
+                id="replicate_token"
+                name="replicate_token"
+                placeholder="Введите ваш Replicate API токен"
+                required
+            >
+            <small style="color: #999;">
+                Получить токен можно на <a href="https://replicate.com/account/api-tokens" target="_blank" style="color: #667eea;">replicate.com/account/api-tokens</a>
+            </small>
+        </div>
+
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <button type="submit" class="btn">Сохранить</button>
+            <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-bottom: 0;">
+                <input type="checkbox" id="show-token" style="width: auto;">
+                <span style="color: #666; font-size: 0.9em;">Показать текст</span>
+            </label>
+        </div>
+    </form>
+
+    <div class="divider"></div>
+
+    <h3>📋 Справка</h3>
+    <div style="background: #f5f5f5; padding: 20px; border-radius: 8px;">
+        <p style="margin-bottom: 15px;">
+            <strong>Что такое Replicate API Token?</strong><br>
+            Это уникальный ключ, который позволяет приложению использовать модели машинного обучения на платформе Replicate.
+        </p>
+        <p style="margin-bottom: 15px;">
+            <strong>Где взять токен?</strong><br>
+            1. Перейдите на <a href="https://replicate.com" target="_blank" style="color: #667eea;">replicate.com</a><br>
+            2. Создайте аккаунт или войдите<br>
+            3. Откройте <a href="https://replicate.com/account/api-tokens" target="_blank" style="color: #667eea;">Account → API Tokens</a><br>
+            4. Скопируйте ваш токен
+        </p>
+        <p>
+            <strong>Безопасность:</strong><br>
+            Ваш токен хранится в защищенной базе данных и никогда не передается куда-либо. Берегите его как пароль!
+        </p>
+    </div>
+</div>
+
+<script>
+    document.getElementById('show-token').addEventListener('change', function() {
+        const input = document.getElementById('replicate_token');
+        input.type = this.checked ? 'text' : 'password';
+    });
+
+    document.getElementById('settings-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+
+        const formData = new FormData(this);
+        const messageDiv = document.getElementById('message');
+
+        fetch('{{ url_for("settings") }}', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            messageDiv.style.display = 'block';
+            if (data.success) {
+                messageDiv.className = 'alert alert-success';
+                messageDiv.textContent = '✓ ' + data.message;
+                document.getElementById('replicate_token').value = '';
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                messageDiv.className = 'alert alert-error';
+                messageDiv.textContent = '✗ ' + data.error;
+            }
+        })
+        .catch(error => {
+            messageDiv.style.display = 'block';
+            messageDiv.className = 'alert alert-error';
+            messageDiv.textContent = '✗ Ошибка: ' + error;
+        });
+    });
+</script>
+{% endblock %}
